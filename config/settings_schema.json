@@ -1643,7 +1643,7 @@
         "type": "text",
         "id": "cart_drawer_empty_heading",
         "label": "t:cart_drawer.settings.heading",
-        "default": "Your Bag Is Empty"
+        "default": "Your bag is empty"
       },
       {
         "type": "text",
@@ -1734,14 +1734,14 @@
         "id": "cart_drawer_progress_message",
         "label": "t:cart_drawer.settings.progress_message",
         "info": "t:cart_drawer.info.progress_message",
-        "default": "Add <strong>[remaining] more</strong> Metal Pocket Squares to unlock <strong>20% off.</strong>",
+        "default": "Add <strong>[remaining] more</strong> Metal Pocket Square to unlock <strong>20% off.</strong>",
         "visible_if": "{{ settings.cart_drawer_progress_enable }}"
       },
       {
         "type": "inline_richtext",
         "id": "cart_drawer_progress_success",
         "label": "t:cart_drawer.settings.success_message",
-        "default": "You've <strong>unlocked 20% off</strong> all Metal Pocket Squares!",
+        "default": "You've <strong>unlocked 20% off</strong> all Metal Pocket Square!",
         "visible_if": "{{ settings.cart_drawer_progress_enable }}"
       },
       {
@@ -1850,6 +1850,28 @@
         "visible_if": "{{ settings.show_cart_note }}"
       },
       {
+        "type": "select",
+        "id": "cart_drawer_note_display",
+        "label": "t:cart_drawer.settings.note_display",
+        "info": "t:cart_drawer.info.note_display",
+        "options": [
+          {
+            "value": "calendar",
+            "label": "t:cart_drawer.options.calendar"
+          },
+          {
+            "value": "message",
+            "label": "t:cart_drawer.options.message"
+          },
+          {
+            "value": "both",
+            "label": "t:cart_drawer.options.customer_choice"
+          }
+        ],
+        "default": "calendar",
+        "visible_if": "{{ settings.show_cart_note }}"
+      },
+      {
         "type": "range",
         "id": "cart_drawer_delivery_min_days",
         "label": "t:cart_drawer.settings.delivery_min_days",
@@ -1859,7 +1881,7 @@
         "step": 1,
         "unit": "t:cart_drawer.settings.days_unit",
         "default": 3,
-        "visible_if": "{{ settings.show_cart_note }}"
+        "visible_if": "{{ settings.show_cart_note and settings.cart_drawer_note_display != 'message' }}"
       },
       {
         "type": "text",

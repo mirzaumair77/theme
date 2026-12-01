@@ -1389,6 +1389,7 @@
       "description": "Description",
       "toggle_label": "Gift switch label",
       "note_label": "Order note label",
+      "note_display": "Order note field",
       "delivery_min_days": "Minimum days before delivery date",
       "days_unit": "d",
       "shipping_value": "Shipping row value"
@@ -1397,9 +1398,13 @@
       "item_quantity": "Item quantity",
       "cart_value": "Cart value",
       "collection": "Collection",
-      "product_list": "Product list"
+      "product_list": "Product list",
+      "calendar": "Calendar",
+      "message": "Message",
+      "customer_choice": "Let customer choose"
     },
     "info": {
+      "note_display": "Calendar saves a delivery date on the order. Message saves the order note.",
       "accent_background": "Used for the free gift, recommendations and order note panels.",
       "discount_progress": "Shows shoppers how close they are to a discount. The bar only displays progress: create a matching automatic discount in Discounts with the same minimum so the price drops at the threshold.",
       "qualifying_collection": "Only products in this collection count toward the threshold. Leave empty to count every product.",

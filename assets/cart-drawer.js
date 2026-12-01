@@ -1551,9 +1551,15 @@ class CartDrawerCheckout extends HTMLElement {
    */
   #handleWalletClick = (event) => {
     if (CartDrawerCheckout.#holds === 0) return;
-    if (!event.composedPath().some((node) => node instanceof Element && node.localName === 'cart-drawer-wallets')) return;
+    const wallets = event
+      .composedPath()
+      .find((node) => node instanceof HTMLElement && node.localName === 'cart-drawer-wallets');
+    if (!(wallets instanceof HTMLElement)) return;
     event.preventDefault();
     event.stopImmediatePropagation();
+    // Apple Pay must start from the shopper's own tap, so it can't be resumed later like Shop Pay:
+    // the tap is ignored until the cart is settled (the button shows a progress cursor meanwhile).
+    if (wallets.dataset.wallet === 'apple-pay') return;
     if (this.hasAttribute('aria-busy')) return;
 
     this.#setBusy(true);
@@ -1622,6 +1628,34 @@ if (!customElements.get('cart-drawer-checkout')) {
 /** Tag of the Shop Pay wallet inside Shopify's accelerated checkout component. */
 const SHOP_PAY_WALLET_SELECTOR = 'shop-pay-wallet-button';
 
+/** Tag of the Apple Pay wallet inside Shopify's accelerated checkout component. */
+const APPLE_PAY_WALLET_SELECTOR = 'shopify-apple-pay-button';
+
+/**
+ * iPhone, iPod or iPad. iPadOS reports a desktop Mac user agent, so a "Mac" with a touch screen
+ * and touch events counts; Safari on a real Mac has neither.
+ * @returns {boolean}
+ */
+function isIosDevice() {
+  const { userAgent, platform, maxTouchPoints } = navigator;
+  if (/iPhone|iPad|iPod/.test(userAgent)) return true;
+  return platform === 'MacIntel' && maxTouchPoints > 1 && 'ontouchend' in document;
+}
+
+/**
+ * Whether this device can show Apple Pay: iOS, with Apple Pay available in the browser.
+ * @returns {boolean}
+ */
+function canShowApplePay() {
+  if (!isIosDevice()) return false;
+  const session = /** @type {any} */ (window).ApplePaySession;
+  try {
+    return Boolean(session?.canMakePayments?.());
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Finds the first match in a tree, including inside open shadow roots.
  * @param {ParentNode} root
@@ -1645,6 +1679,9 @@ function deepQuery(root, selector) {
  * Shopify renders the wallets asynchronously, so the tree is re-checked as it changes.
  * The wrapper stays hidden until Shop Pay is found, so other wallets never flash in. The
  * "Buy with Shop Pay" face in the markup is visual only; Shopify's button takes the click.
+ *
+ * With `data-wallet="apple-pay"` it keeps only Shopify's Apple Pay button instead, and only on
+ * iOS devices that support Apple Pay; everywhere else it stays hidden and takes no space.
  */
 class CartDrawerWallets extends HTMLElement {
   /** @type {MutationObserver | undefined} */
@@ -1653,7 +1690,25 @@ class CartDrawerWallets extends HTMLElement {
   /** @type {WeakSet<Node>} */
   #observedRoots = new WeakSet();
 
+  get #isApplePay() {
+    return this.dataset.wallet === 'apple-pay';
+  }
+
+  get #walletSelector() {
+    return this.#isApplePay ? APPLE_PAY_WALLET_SELECTOR : SHOP_PAY_WALLET_SELECTOR;
+  }
+
+  get #readyAttribute() {
+    return this.#isApplePay ? 'data-wallet-ready' : 'data-shop-pay-ready';
+  }
+
   connectedCallback() {
+    // Not an Apple Pay device: stay hidden and leave Shopify's buttons alone.
+    if (this.#isApplePay && !canShowApplePay()) {
+      this.removeAttribute(this.#readyAttribute);
+      return;
+    }
+
     this.#observedRoots = new WeakSet();
     this.#observer = new MutationObserver(this.#filter);
     this.#observe(this);
@@ -1677,23 +1732,34 @@ class CartDrawerWallets extends HTMLElement {
       if (element.shadowRoot) this.#observe(element.shadowRoot);
     }
 
-    const shopPay = deepQuery(this, SHOP_PAY_WALLET_SELECTOR);
-    if (!(shopPay instanceof HTMLElement)) {
-      this.removeAttribute('data-shop-pay-ready');
+    const wallet = deepQuery(this, this.#walletSelector);
+    if (!(wallet instanceof HTMLElement)) {
+      this.removeAttribute(this.#readyAttribute);
       return;
     }
 
-    const parent = shopPay.parentNode;
+    const parent = wallet.parentNode;
     if (parent instanceof ShadowRoot) this.#observe(parent);
 
     for (const sibling of parent?.children ?? []) {
       if (!(sibling instanceof HTMLElement)) continue;
-      const isShopPay = sibling === shopPay;
-      if (isShopPay && sibling.style.display === 'none') sibling.style.removeProperty('display');
-      if (!isShopPay && sibling.style.display !== 'none') sibling.style.setProperty('display', 'none', 'important');
+      const isWallet = sibling === wallet;
+      if (isWallet && sibling.style.display === 'none') sibling.style.removeProperty('display');
+      if (!isWallet && sibling.style.display !== 'none') sibling.style.setProperty('display', 'none', 'important');
     }
 
-    this.setAttribute('data-shop-pay-ready', '');
+    // Hidden wallets still keep their grid cells (Shopify's grid lives in its closed shadow root),
+    // so Apple Pay sits in the row of its position among the wallets (Shop Pay usually comes
+    // first). Wallets are slotted in grid order; the CSS shifts the grid up by this many rows.
+    if (this.#isApplePay) {
+      const cells = [...(parent?.children ?? [])].filter((element) => element.slot.startsWith('button-'));
+      const row = String(Math.max(0, cells.indexOf(wallet)));
+      if (this.style.getPropertyValue('--cart-drawer-wallet-row') !== row) {
+        this.style.setProperty('--cart-drawer-wallet-row', row);
+      }
+    }
+
+    this.setAttribute(this.#readyAttribute, '');
   };
 }
 

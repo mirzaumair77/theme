@@ -58,6 +58,8 @@
 
   assign note_label = settings.cart_drawer_note_label
   assign delivery_min_days = settings.cart_drawer_delivery_min_days | default: 0
+  # 'calendar', 'message' or 'both' (shopper picks with the Calendar / Message switch).
+  assign note_display = settings.cart_drawer_note_display | default: 'calendar'
   assign shipping_value = settings.cart_drawer_shipping_value
 
   # Classify cart lines: free gift, package protection (SavedBy) and purchased products.
@@ -207,6 +209,13 @@
     src="{{ 'component-cart-items.js' | asset_url }}"
     fetchpriority="low"
   ></script>
+  {%- if show_note and note_display != 'calendar' -%}
+    <script
+      type="module"
+      src="{{ 'cart-note.js' | asset_url }}"
+      fetchpriority="low"
+    ></script>
+  {%- endif -%}
   <script
     type="module"
     src="{{ 'component-cart-quantity-selector.js' | asset_url }}"
@@ -276,14 +285,15 @@
               class="cart-drawer__icon"
               aria-hidden="true"
             >
-              {{- 'icon-bell.svg' | inline_asset_content -}}
+              {% comment %} {{- 'icon-bell.svg' | inline_asset_content -}} {% endcomment %}
+              {{ 'icon-header-cart.svg' | inline_asset_content }}
               <div class="cart-drawer__icon-count">{{ cart_count }}</div>
             </div>
 
             <div class="cart-drawer__title">
               <h2 id="CartDrawer-Title">
                 {{ 'cart_drawer.title' | t }}
-                <span>({{ cart_count }})</span>
+                {% comment %} <span>({{ cart_count }})</span> {% endcomment %}
               </h2>
             </div>
 
@@ -431,11 +441,28 @@
                           <div class="cart-drawer__line-title">
                             <a href="{{ item.url }}">{{ item.product.title | escape }}</a>
                           </div>
+                          {%- liquid
+                            # Size sits directly under the title; products without a size option
+                            # read "One-Size". Other options keep their order below it.
+                            assign size_value = blank
+                            unless item.product.has_only_default_variant
+                              for option in item.options_with_values
+                                assign option_name = option.name | downcase
+                                if option_name contains 'size'
+                                  assign size_value = option.value
+                                  break
+                                endif
+                              endfor
+                            endunless
+                          -%}
                           {%- unless item.product.has_only_default_variant -%}
                             {%- for option in item.options_with_values -%}
-                              <div class="cart-drawer__line-option">
-                                <p>{{ option.value | escape }}</p>
-                              </div>
+                              {%- assign option_name = option.name | downcase -%}
+                              {%- unless option_name contains 'size' -%}
+                                <div class="cart-drawer__line-option">
+                                  <p>{{ option.value | escape }}</p>
+                                </div>
+                              {%- endunless -%}
                             {%- endfor -%}
                           {%- endunless -%}
                           {%- for property in item.properties -%}
@@ -451,11 +478,20 @@
                               <p>{{ item.selling_plan_allocation.selling_plan.name | escape }}</p>
                             </div>
                           {%- endif -%}
+                          <div class="cart-drawer__line-option cart-drawer__line-size">
+                            <p>
+                              {%- if size_value != blank -%}
+                                {{- size_value | escape -}}
+                              {%- else -%}
+                                {{- 'cart_drawer.one_size' | t -}}
+                              {%- endif -%}
+                            </p>
+                          </div>
                           <div class="cart-drawer__line-price">
                             {%- if item.original_line_price > item.final_line_price -%}
-                              <s>{{ original_line_price }}</s>
+                              <s>{{ item.original_line_price | money_without_trailing_zeros }}</s>
                             {%- endif -%}
-                            <p>{{ line_price }}</p>
+                            <p>{{ item.final_line_price | money_without_trailing_zeros }}</p>
                           </div>
                         </div>
 
@@ -556,6 +592,14 @@
                     if delivery_date != blank and delivery_date < delivery_min_date
                       assign delivery_date = ''
                     endif
+
+                    # Panel shown first when the shopper can switch: the message when the cart
+                    # already has a note and no date. Both values are kept whichever panel shows.
+                    assign note_mode = 'calendar'
+                    if note_display == 'both' and cart.note != blank and delivery_date == blank
+                      assign note_mode = 'message'
+                    endif
+                    assign note_max_length = 255
                   -%}
                   <div class="cart-drawer__note">
                     <details
@@ -573,6 +617,79 @@
                         </span>
                       </summary>
                       <div class="cart-drawer__note-field">
+                        {%- if note_display == 'both' -%}
+                        {% comment %}
+                          The radios switch panels with CSS only (`:has()`), so the choice works before
+                          scripts load and survives section morphs (data-skip-node-update).
+                        {% endcomment %}
+                        <fieldset class="cart-drawer__note-modes">
+                          <legend class="visually-hidden">{{ note_label | escape }}</legend>
+                          <input
+                            type="radio"
+                            id="CartDrawer-NoteMode-Calendar"
+                            class="cart-drawer__note-mode-input visually-hidden"
+                            name="CartDrawer-NoteMode"
+                            value="calendar"
+                            data-skip-node-update
+                            {% if note_mode == 'calendar' %}
+                              checked
+                            {% endif %}
+                          >
+                          <label
+                            for="CartDrawer-NoteMode-Calendar"
+                            class="cart-drawer__note-mode"
+                          >
+                            {{- 'cart_drawer.note_mode_calendar' | t -}}
+                          </label>
+                          <input
+                            type="radio"
+                            id="CartDrawer-NoteMode-Message"
+                            class="cart-drawer__note-mode-input visually-hidden"
+                            name="CartDrawer-NoteMode"
+                            value="message"
+                            data-skip-node-update
+                            {% if note_mode == 'message' %}
+                              checked
+                            {% endif %}
+                          >
+                          <label
+                            for="CartDrawer-NoteMode-Message"
+                            class="cart-drawer__note-mode"
+                          >
+                            {{- 'cart_drawer.note_mode_message' | t -}}
+                          </label>
+                        </fieldset>
+                        {%- endif -%}
+
+                        {%- unless note_display == 'calendar' -%}
+                        <cart-note class="cart-drawer__message">
+                          <label
+                            for="CartDrawer-Note"
+                            class="visually-hidden"
+                          >
+                            {{- 'cart_drawer.note_mode_message' | t -}}
+                          </label>
+                          <textarea
+                            id="CartDrawer-Note"
+                            class="cart-drawer__message-input"
+                            name="note"
+                            form="CartDrawer-Form"
+                            maxlength="{{ note_max_length }}"
+                            placeholder="{{ 'cart_drawer.note_placeholder' | t | escape }}"
+                            aria-describedby="CartDrawer-Note-Hint"
+                            on:input="/updateCartNote"
+                            data-skip-node-update
+                          >{{ cart.note }}</textarea>
+                          <p
+                            id="CartDrawer-Note-Hint"
+                            class="cart-drawer__message-hint"
+                          >
+                            {{- 'cart_drawer.note_max_length' | t: max: note_max_length -}}
+                          </p>
+                        </cart-note>
+                        {%- endunless -%}
+
+                        {%- unless note_display == 'message' -%}
                         {% comment %}
                           Without JavaScript the native date input is shown and submits with the cart form.
                           The script hides it, keeps it as the value holder and shows the calendar instead.
@@ -671,6 +788,7 @@
                             aria-live="polite"
                           ></p>
                         </cart-delivery-date>
+                        {%- endunless -%}
                       </div>
                     </details>
                   </div>
@@ -850,7 +968,10 @@
                     <div class="cart-drawer__protection-text">
                       <div class="cart-drawer__protection-title">
                         <label for="CartDrawer-Protection">
-                          {{- 'cart_drawer.protection_title' | t }} • <bdi data-protection-fee></bdi>
+                          {{- 'cart_drawer.protection_title' | t -}}
+                          <span class="cart-drawer__protection-dot">•</span>
+                          {{- '' -}}
+                          <bdi data-protection-fee></bdi>
                         </label>
                       </div>
                       <div class="cart-drawer__protection-description">
@@ -908,6 +1029,21 @@
                         {{- 'cart_drawer.buy_with' | t }}
                         <b>Shop Pay</b>
                       </span>
+                    </cart-drawer-wallets>
+                  {%- endif -%}
+
+                  {%- comment -%}
+                    Apple Pay under Shop Pay, iPhone and iPad only. A second Shopify wallet group
+                    that cart-drawer.js narrows to Shopify's own Apple Pay button; it stays hidden
+                    (no space taken) unless the device is iOS and Shopify renders Apple Pay, which
+                    it only does where Apple Pay is available.
+                  {%- endcomment -%}
+                  {%- if show_accelerated and additional_checkout_buttons and shop.enabled_payment_types contains 'apple_pay' -%}
+                    <cart-drawer-wallets
+                      class="cart-drawer__apple-pay additional-checkout-buttons--vertical"
+                      data-wallet="apple-pay"
+                    >
+                      {{ content_for_additional_checkout_buttons }}
                     </cart-drawer-wallets>
                   {%- endif -%}
                 </cart-drawer-checkout>
@@ -1009,14 +1145,16 @@
     display: grid;
     grid-template-columns: 40px minmax(0, 1fr) 40px;
     align-items: center;
-    padding: 15.5px var(--cart-drawer-gutter);
-    border-block-end: 0.8px solid var(--cart-drawer-border);
+    padding: 15.5px 0;
+    border-block-end: .8px solid var(--cart-drawer-border);
+    width: calc(100% - 40px);
+    margin-inline: auto;
   }
 
   .cart-drawer__icon {
     position: relative;
-    width: 15px;
-    height: 17px;
+    width: 24px;
+    height: 24px;
   }
 
   .cart-drawer__icon svg {
@@ -1025,17 +1163,21 @@
   }
 
   .cart-drawer__icon-count {
+    display: flex;
+    align-items: center;
+    justify-content: center;
     position: absolute;
     inset-block-start: -6px;
-    inset-inline-end: -8px;
-    min-width: 15px;
-    height: 15px;
+    inset-inline-end: -4.6px;
+    min-width: 18px;
+    height: 18px;
     padding-inline: 3px;
-    border-radius: 15px;
-    background-color: var(--color-foreground);
+    border-radius: 99px;
+    background-color: #1A1A1A;
     color: #FFF;
-    font-size: 9px;
-    line-height: 15px;
+    font-size: 10px;
+    line-height: 12px;
+    font-weight: 400;
     text-align: center;
   }
 
@@ -1061,7 +1203,7 @@
   }
 
   .cart-drawer__close.theme-drawer__close-button {
-    --private-button-size: 32px;
+    --private-button-size: 36px;
 
     margin-inline-end: -8px;
     border: 0;
@@ -1071,8 +1213,8 @@
   }
 
   .cart-drawer__close svg {
-    width: 18px;
-    height: 18px;
+    width: 24px;
+    height: 24px;
   }
 
   /* Discount progress */
@@ -1162,7 +1304,7 @@
       'error error error';
     column-gap: 12px;
     padding-block: 20px;
-    border-block-end: 0.8px solid var(--cart-drawer-border);
+    /* border-block-end: 0.8px solid var(--cart-drawer-border); */
   }
 
   .cart-drawer__line[hidden] {
@@ -1238,6 +1380,7 @@
     line-height: 14.4px;
     font-weight: 400;
     overflow-wrap: anywhere;
+    text-transform: capitalize;
   }
 
   .cart-drawer__line-price {
@@ -1415,9 +1558,9 @@
   /* Switch (gift box, package protection). Resets the theme's global checkbox look
      (border, checkmark) and centres the thumb vertically with a transform. */
   .cart-drawer__switch {
-    --cart-drawer-switch-width: 28px;
+    --cart-drawer-switch-width: 32px;
     --cart-drawer-switch-height: 16px;
-    --cart-drawer-switch-inset: 2px;
+    --cart-drawer-switch-inset: 2.6px;
     --cart-drawer-switch-thumb: calc(var(--cart-drawer-switch-height) - var(--cart-drawer-switch-inset) * 2);
     --cart-drawer-switch-travel: calc(
       var(--cart-drawer-switch-width) - var(--cart-drawer-switch-thumb) - var(--cart-drawer-switch-inset) * 2
@@ -1450,7 +1593,7 @@
     height: var(--cart-drawer-switch-thumb);
     border-radius: 50%;
     background-color: #FFF;
-    box-shadow: 0 1px 2px rgb(0 0 0 / 0.2);
+    /* box-shadow: 0 1px 2px rgb(0 0 0 / 0.2); */
     transform: translate(var(--cart-drawer-switch-shift), -50%);
     transition: transform var(--animation-speed-fast) var(--animation-easing);
   }
@@ -1466,7 +1609,7 @@
     --cart-drawer-switch-shift: var(--cart-drawer-switch-travel);
 
     border: 0;
-    background-color: var(--color-foreground);
+    background-color: #7C7C7C;
   }
 
   .cart-drawer__switch:checked:dir(rtl) {
@@ -1495,8 +1638,8 @@
   }
 
   .cart-drawer__switch--large {
-    --cart-drawer-switch-width: 36px;
-    --cart-drawer-switch-height: 20px;
+    --cart-drawer-switch-width: 32px;
+    --cart-drawer-switch-height: 16px;
   }
 
   /* You might also like */
@@ -1763,9 +1906,9 @@
     gap: 12px;
     padding: 16px var(--cart-drawer-gutter);
     color: #1A1A1A;
-    font-size: 12px;
-    line-height: 14.4px;
-    font-weight: 600;
+    font-size: 14px;
+    line-height: 16.8px;
+    font-weight: 500;
     list-style: none;
     cursor: pointer;
   }
@@ -1780,8 +1923,8 @@
   }
 
   .cart-drawer__note-icon svg {
-    width: 12px;
-    height: 12px;
+    width: 20px;
+    height: 20px;
   }
 
   .cart-drawer__note details[open] .cart-drawer__note-icon--closed,
@@ -1810,6 +1953,94 @@
 
   .cart-drawer__note details[open]::details-content {
     block-size: auto;
+  }
+
+  /* Calendar / Message switch */
+  .cart-drawer__note-modes {
+    display: flex;
+    gap: 8px;
+    margin: 0 0 16px;
+    padding: 0;
+    border: 0;
+    min-width: 0;
+  }
+
+  .cart-drawer__note-mode {
+    flex: 1 1 0;
+    min-width: 0;
+    padding: 10px 12px;
+    border: 1px solid #D3CEC5;
+    border-radius: 4px;
+    background-color: #ffffff80;
+    color: #303030;
+    font-size: 12px;
+    line-height: 14.4px;
+    font-weight: 400;
+    text-align: center;
+    cursor: pointer;
+    transition: background-color var(--animation-speed-fast) var(--animation-easing),
+      border-color var(--animation-speed-fast) var(--animation-easing),
+      color var(--animation-speed-fast) var(--animation-easing);
+  }
+
+  .cart-drawer__note-mode-input:checked + .cart-drawer__note-mode {
+    border-color: #1A1A1A;
+    background-color: #1A1A1A;
+    color: #FFF;
+    font-weight: 500;
+  }
+
+  .cart-drawer__note-mode-input:focus-visible + .cart-drawer__note-mode {
+    outline: 2px solid #1A1A1A;
+    outline-offset: 2px;
+  }
+
+  .cart-drawer__note-field:has(#CartDrawer-NoteMode-Calendar:checked) .cart-drawer__message,
+  .cart-drawer__note-field:has(#CartDrawer-NoteMode-Message:checked) .cart-drawer__date {
+    display: none;
+  }
+
+  /* Message panel */
+  .cart-drawer__message {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .cart-drawer__message-input {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    min-height: 142px;
+    padding: 16px;
+    border: 1px solid #D6D0C6;
+    border-radius: 0;
+    background-color: #FFF;
+    color: #303030;
+    font: inherit;
+    /* 16px stops iOS zooming the page when the field is focused. */
+    font-size: 12px;
+    line-height: 14.4px;
+    font-weight: 400;
+    resize: vertical;
+  }
+
+  .cart-drawer__message-input::placeholder {
+    color: #808080;
+    opacity: 1;
+  }
+
+  .cart-drawer__message-input:focus-visible {
+    outline: none;
+    border: 1px solid #1A1A1A;
+  }
+
+  .cart-drawer__message-hint {
+    margin-block-start: 8px !important;
+    color: #808080;
+    font-size: 11px;
+    line-height: 13.2px;
+    font-weight: 400;
   }
 
   /* Delivery date picker */
@@ -2053,7 +2284,8 @@
     flex-shrink: 0;
     gap: 12px;
     padding: 20px var(--cart-drawer-gutter);
-    border-block-start: 0.8px solid #e6e2da;
+    /* border-block-start: 0.8px solid #e6e2da; */
+    box-shadow: 0 2px 60px 0 color(srgb 0 0 0 / 0.2);
     background-color: #FFF;
   }
 
@@ -2125,6 +2357,10 @@
 
   .cart-drawer__protection-title label {
     cursor: pointer;
+  }
+
+  .cart-drawer__protection-dot {
+    padding-inline: 6px;
   }
 
   .cart-drawer__protection-description {
@@ -2269,18 +2505,28 @@
     align-items: baseline;
     justify-content: space-between;
     gap: 12px;
+  }
+
+  .cart-drawer__total-row dt {
+    color: #1A1A1A;
     font-size: 14px;
+    line-height: 16.8px;
+    font-weight: 400;
   }
 
   .cart-drawer__total-row dd {
     color: var(--cart-drawer-muted);
     font-size: 12px;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
+    line-height: 14.4px;
+    font-weight: 500;
     text-align: end;
   }
 
-  .cart-drawer__total-row--grand,
+  .cart-drawer__total-row dd {
+    text-transform: uppercase;
+  }
+
+  .cart-drawer__total-row--grand dt,
   .cart-drawer__total-row--grand dd {
     color: #1a1a1a;
     font-size: 14px;
@@ -2413,6 +2659,52 @@
     font-weight: 600;
   }
 
+  /* Apple Pay row (iOS only). Same one-row clip as Shop Pay; Shopify draws the button itself. */
+  .cart-drawer__apple-pay {
+    --cart-drawer-apple-pay-height: 48px;
+
+    position: relative;
+    display: block;
+    width: 100%;
+    min-width: 0;
+    block-size: var(--cart-drawer-apple-pay-height);
+    margin-block-start: -4px;
+    overflow: hidden;
+  }
+
+  /* Hidden until the script confirms an iOS device and finds Shopify's Apple Pay button. */
+  .cart-drawer__apple-pay:not([data-wallet-ready]) {
+    display: none;
+  }
+
+  .cart-drawer__apple-pay:focus-within {
+    outline: 2px solid var(--color-foreground);
+    outline-offset: 2px;
+  }
+
+  /* The vertical layout (`additional-checkout-buttons--vertical`) gives every wallet its own
+     full-width row of exactly the button height, with no gap. The other wallets are hidden but
+     keep their rows, so the grid moves up by Apple Pay's row (set by cart-drawer.js) to bring it
+     into the one-row window. */
+  .cart-drawer__apple-pay shopify-accelerated-checkout-cart {
+    --shopify-accelerated-checkout-button-border-radius: 0;
+    --shopify-accelerated-checkout-button-block-size: var(--cart-drawer-apple-pay-height);
+    --shopify-accelerated-checkout-row-gap: 0px;
+
+    display: block;
+    width: 100%;
+    margin-block-start: calc(var(--cart-drawer-wallet-row, 0) * var(--cart-drawer-apple-pay-height) * -1);
+  }
+
+  /* Apple Pay can't wait for a protection change to finish, so it pauses until the cart settles. */
+  .cart-drawer__checkout:is([data-protection-syncing], [aria-busy]) .cart-drawer__apple-pay {
+    cursor: progress;
+  }
+
+  .cart-drawer__checkout:is([data-protection-syncing], [aria-busy]) .cart-drawer__apple-pay > * {
+    pointer-events: none;
+  }
+
   /* Empty state */
   .cart-drawer__empty {
     display: flex;
@@ -2432,7 +2724,6 @@
     line-height: 33.6px;
     letter-spacing: -0.48px;
     font-weight: var(--font-heading--weight);
-    text-transform: capitalize;
   }
 
   .cart-drawer__empty-text {
@@ -2546,8 +2837,6 @@
 
     .cart-drawer__note-summary {
       padding: 22.3px var(--cart-drawer-gutter);
-      font-size: 14px;
-      line-height: 16.8px;
     }
 
     .cart-drawer__protection-title {
