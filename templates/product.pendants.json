@@ -272,7 +272,8 @@
             "need_a_chain": {
               "type": "need-a-chain",
               "settings": {
-                "heading": "Why not add a chain?",
+                "heading": "Chain",
+                "no_chain_label": "I have a chain",
                 "selleasy_widget": "pal",
                 "padding-block-start": 0,
                 "padding-block-end": 0

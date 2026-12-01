@@ -5,8 +5,9 @@
   its add-on widget into the hidden `.lb-widget-<type>` container below and remains the
   data source. The chosen chain is added by the product form in the same cart request as
   the pendant (`data-cart-add-on` / `getCartLines()` in add-ons.js), with Selleasy's
-  attribution property. Shoppers can choose one chain, or none. The chosen chain's title
-  and price show next to the heading.
+  attribution property. Shoppers choose one chain (the first is selected on load), or the
+  trailing "I have a chain" option for none. The chosen chain's title and price show next
+  to the heading.
 
   Use this block instead of (not alongside) the Selleasy app block of the same widget type.
 
@@ -17,6 +18,10 @@
 {%- liquid
   assign widget_type = block.settings.selleasy_widget | default: 'pal'
   assign heading_id = 'NeedAChain-' | append: block.id
+  assign no_chain_label = block.settings.no_chain_label | strip
+  if no_chain_label == blank
+    assign no_chain_label = 'products.add_ons.no_chain' | t
+  endif
 -%}
 
 <script
@@ -62,7 +67,7 @@
     <div
       id="{{ heading_id }}-options"
       class="need-a-chain__options"
-      role="group"
+      role="radiogroup"
       aria-labelledby="{{ heading_id }}"
       ref="options"
     ></div>
@@ -94,7 +99,8 @@
   <template ref="optionTemplate">
     <label class="need-a-chain__option">
       <input
-        type="checkbox"
+        type="radio"
+        name="{{ heading_id }}-choice"
         class="need-a-chain__input"
         on:change="/selectChain"
       >
@@ -108,6 +114,26 @@
         class="need-a-chain__media"
         data-option-media
       ></span>
+    </label>
+  </template>
+
+  {%- comment -%} Last option in the row: the shopper already has a chain, so none is added. {%- endcomment -%}
+  <template ref="noChainTemplate">
+    <label class="need-a-chain__option need-a-chain__option--none">
+      <input
+        type="radio"
+        name="{{ heading_id }}-choice"
+        class="need-a-chain__input"
+        value=""
+        on:change="/selectChain"
+      >
+      <span
+        class="need-a-chain__check svg-wrapper"
+        aria-hidden="true"
+      >
+        {{- 'icon-checkmark.svg' | inline_asset_content -}}
+      </span>
+      <span class="need-a-chain__none-label">{{ no_chain_label | escape }}</span>
     </label>
   </template>
 
@@ -286,6 +312,23 @@
     overflow: hidden;
   }
 
+  .need-a-chain__option--none {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: var(--padding-sm);
+  }
+
+  .need-a-chain__none-label {
+    color: #2a2a2a;
+    font-family: var(--font-body--family);
+    font-size: calc(10px * var(--product-design-type-scale, 1.25));
+    font-weight: 600;
+    line-height: 1.2;
+    text-align: center;
+    overflow-wrap: anywhere;
+  }
+
   .need-a-chain__media .add-on-card__image {
     display: block;
     width: 100%;
@@ -310,6 +353,12 @@
       "id": "heading",
       "label": "t:settings.heading",
       "default": "Need a chain?"
+    },
+    {
+      "type": "text",
+      "id": "no_chain_label",
+      "label": "t:settings.no_chain_label",
+      "default": "I have a chain"
     },
     {
       "type": "select",

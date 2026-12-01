@@ -402,7 +402,8 @@
       "add": "Add {{ title }} to your order",
       "price_addition": "+{{ price }}",
       "previous": "Previous products",
-      "next": "Next products"
+      "next": "Next products",
+      "no_chain": "I have a chain"
     }
   },
   "cart_drawer": {

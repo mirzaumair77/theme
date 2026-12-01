@@ -1632,25 +1632,15 @@ const SHOP_PAY_WALLET_SELECTOR = 'shop-pay-wallet-button';
 const APPLE_PAY_WALLET_SELECTOR = 'shopify-apple-pay-button';
 
 /**
- * iPhone, iPod or iPad. iPadOS reports a desktop Mac user agent, so a "Mac" with a touch screen
- * and touch events counts; Safari on a real Mac has neither.
- * @returns {boolean}
- */
-function isIosDevice() {
-  const { userAgent, platform, maxTouchPoints } = navigator;
-  if (/iPhone|iPad|iPod/.test(userAgent)) return true;
-  return platform === 'MacIntel' && maxTouchPoints > 1 && 'ontouchend' in document;
-}
-
-/**
- * Whether this device can show Apple Pay: iOS, with Apple Pay available in the browser.
+ * Whether this browser can show Apple Pay: Apple devices (iPhone, iPad, Mac Safari) with Apple Pay
+ * available. Same checks as Shopify's own Apple Pay eligibility (ApplePaySession version 6 and
+ * `canMakePayments()`), so Windows, Android and other browsers never qualify.
  * @returns {boolean}
  */
 function canShowApplePay() {
-  if (!isIosDevice()) return false;
   const session = /** @type {any} */ (window).ApplePaySession;
   try {
-    return Boolean(session?.canMakePayments?.());
+    return Boolean(session?.supportsVersion?.(6) && session.canMakePayments?.());
   } catch {
     return false;
   }
@@ -1681,7 +1671,7 @@ function deepQuery(root, selector) {
  * "Buy with Shop Pay" face in the markup is visual only; Shopify's button takes the click.
  *
  * With `data-wallet="apple-pay"` it keeps only Shopify's Apple Pay button instead, and only on
- * iOS devices that support Apple Pay; everywhere else it stays hidden and takes no space.
+ * Apple devices that support Apple Pay; everywhere else it stays hidden and takes no space.
  */
 class CartDrawerWallets extends HTMLElement {
   /** @type {MutationObserver | undefined} */

@@ -1,6 +1,8 @@
 {%- doc -%}
-  Selected variant title (e.g. the finish "Gilded Bronze") shown under the product title.
-  Updates when the shopper changes options. Hidden for products with only the default variant.
+  Subtitle and selected options line under the product title, e.g. "Subtitle | Gold | 7":
+  the `custom.subtitle` metafield first (when set), then every selected option value in
+  option order. Option values update when the shopper changes options. Hidden when there is
+  no subtitle and the product has only the default variant.
 
   @example
   {% content_for 'block', type: 'variant-title', id: 'variant-title' %}
@@ -17,23 +19,21 @@
   assign block_settings = block.settings
   assign product_resource = closest.product
   assign selected_variant = product_resource.selected_or_first_available_variant
-  assign variant_title = selected_variant.title
+  assign subtitle = product_resource.metafields.custom.subtitle | metafield_text | strip
 
-  # Show the finish (Color option) on its own when the product has one, e.g. "Gilded Bronze"
-  # rather than "Gilded Bronze / 7"; otherwise the full variant title.
-  assign color_option_index = ''
-  for title_option in product_resource.options_with_values
-    assign title_option_key = title_option.name | downcase | strip
-    if title_option_key == 'color' or title_option_key == 'colour' or title_option_key == 'finish' or title_option_key == 'metal'
-      assign color_option_index = forloop.index0
-      assign variant_title = title_option.selected_value | default: selected_variant.options[forloop.index0]
-      break
-    endif
-  endfor
-
-  if product_resource.has_only_default_variant
-    assign variant_title = blank
-  endif
+  # Selected option values in option order, joined with " | " (matches variant-title.js).
+  assign variant_title = ''
+  unless product_resource.has_only_default_variant
+    for title_option in product_resource.options_with_values
+      assign option_value = title_option.selected_value | default: selected_variant.options[forloop.index0]
+      if option_value != blank
+        if variant_title != ''
+          assign variant_title = variant_title | append: ' | '
+        endif
+        assign variant_title = variant_title | append: option_value
+      endif
+    endfor
+  endunless
 -%}
 
 {% liquid
@@ -69,11 +69,8 @@
 <variant-title-component
   class="text-block {{ text_block_classes }} text-{{ block_settings.alignment }} {{ block_settings.type_preset | default: 'paragraph' }} spacing-style"
   data-product-id="{{ product_resource.id }}"
-  {% if color_option_index != '' %}
-    data-option-index="{{ color_option_index }}"
-  {% endif %}
   style="
-    {% if variant_title == blank %}
+    {% if variant_title == blank and subtitle == blank %}
       display: none;
     {% else %}
       display: block;
@@ -84,8 +81,28 @@
   "
   {{ block.shopify_attributes }}
 >
+  {%- if subtitle != blank -%}
+    <span class="variant-title__subtitle">{{ subtitle | escape }}</span>
+    <span
+      class="variant-title__separator"
+      ref="separator"
+      {% if variant_title == blank %}
+        hidden
+      {% endif %}
+    > | </span>
+  {%- endif -%}
   <span ref="title">{{ variant_title | escape }}</span>
 </variant-title-component>
+
+{% stylesheet %}
+  .variant-title__separator {
+    white-space: pre;
+  }
+
+  .variant-title__separator[hidden] {
+    display: none;
+  }
+{% endstylesheet %}
 
 {% schema %}
 {

@@ -1033,10 +1033,10 @@
                   {%- endif -%}
 
                   {%- comment -%}
-                    Apple Pay under Shop Pay, iPhone and iPad only. A second Shopify wallet group
-                    that cart-drawer.js narrows to Shopify's own Apple Pay button; it stays hidden
-                    (no space taken) unless the device is iOS and Shopify renders Apple Pay, which
-                    it only does where Apple Pay is available.
+                    Apple Pay under Shop Pay, on Apple devices only (iPhone, iPad, Mac Safari). A
+                    second Shopify wallet group that cart-drawer.js narrows to Shopify's own Apple
+                    Pay button; it stays hidden (no space taken) unless Apple Pay is available in
+                    the browser and Shopify renders it.
                   {%- endcomment -%}
                   {%- if show_accelerated and additional_checkout_buttons and shop.enabled_payment_types contains 'apple_pay' -%}
                     <cart-drawer-wallets
@@ -2659,7 +2659,7 @@
     font-weight: 600;
   }
 
-  /* Apple Pay row (iOS only). Same one-row clip as Shop Pay; Shopify draws the button itself. */
+  /* Apple Pay row (Apple devices only). Same one-row clip as Shop Pay; Shopify draws the button itself. */
   .cart-drawer__apple-pay {
     --cart-drawer-apple-pay-height: 48px;
 
@@ -2672,7 +2672,7 @@
     overflow: hidden;
   }
 
-  /* Hidden until the script confirms an iOS device and finds Shopify's Apple Pay button. */
+  /* Hidden until the script confirms Apple Pay is available and finds Shopify's Apple Pay button. */
   .cart-drawer__apple-pay:not([data-wallet-ready]) {
     display: none;
   }

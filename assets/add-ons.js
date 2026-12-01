@@ -298,6 +298,7 @@ class AddOnsComponent extends Component {
  * @property {HTMLElement} source
  * @property {HTMLElement} options - Container for the chain options.
  * @property {HTMLTemplateElement} optionTemplate - Markup for one chain option.
+ * @property {HTMLTemplateElement} [noChainTemplate] - Markup for the "I have a chain" (no chain) option.
  * @property {HTMLElement} selectionTitle - Selected chain title.
  * @property {HTMLElement} selectionPrice - Selected chain price.
  * @property {HTMLButtonElement} [previous] - Scrolls the chain row back.
@@ -305,7 +306,9 @@ class AddOnsComponent extends Component {
  */
 
 /**
- * "Need a chain?" — single-choice chain picker backed by Selleasy add-on offers.
+ * "Need a chain?" — single-choice chain picker backed by Selleasy add-on offers. Until the shopper
+ * chooses, Selleasy's preselected chain (or else the first chain) is selected. The trailing
+ * "I have a chain" option selects no chain.
  *
  * @extends {AddOnsComponent<NeedAChainRefs>}
  */
@@ -416,6 +419,9 @@ class NeedAChainComponent extends AddOnsComponent {
       fragment.append(option);
     }
 
+    const { noChainTemplate } = this.refs;
+    if (noChainTemplate) fragment.append(noChainTemplate.content.cloneNode(true));
+
     options.replaceChildren(fragment);
     this.#scheduleArrowUpdate();
   }
@@ -436,8 +442,11 @@ class NeedAChainComponent extends AddOnsComponent {
     const offers = getOffers(this.widget);
 
     if (!this.#shopperChose) {
+      // Default to Selleasy's preselected chain, or else the first chain shown.
       const preselected = offers.find((offer) => offer.lb_config?.selected);
-      this.#selectedKey = preselected ? getOfferKey(preselected) : '';
+      const firstShown = options.querySelector('input[type="radio"]:not([value=""])');
+      const fallbackKey = firstShown instanceof HTMLInputElement ? firstShown.value : '';
+      this.#selectedKey = preselected ? getOfferKey(preselected) : fallbackKey;
     } else if (!offers.some((offer) => getOfferKey(offer) === this.#selectedKey)) {
       this.#selectedKey = '';
     }
@@ -448,12 +457,14 @@ class NeedAChainComponent extends AddOnsComponent {
       if (offer.lb_config?.selected) this.setOfferSelected(offer, false);
     }
 
+    /** @type {HTMLInputElement | null} */
     let selected = null;
 
-    for (const input of options.querySelectorAll('input[type="checkbox"]')) {
+    // A chain, or the "I have a chain" option (value "") when no chain is selected.
+    for (const input of options.querySelectorAll('input[type="radio"]')) {
       if (!(input instanceof HTMLInputElement)) continue;
 
-      const isSelected = Boolean(this.#selectedKey) && input.value === this.#selectedKey && !selected;
+      const isSelected = input.value === this.#selectedKey && !selected;
       input.checked = isSelected;
       if (isSelected) selected = input;
     }
@@ -463,17 +474,17 @@ class NeedAChainComponent extends AddOnsComponent {
   }
 
   /**
-   * One chain at most: choosing a chain clears the others; choosing it again removes it.
+   * One chain at most (radio group). The "I have a chain" option (empty value) selects none.
    * Bound through `on:change="/selectChain"`.
    * @param {Event} event
    */
   selectChain(event) {
     const input = event.target;
-    if (!(input instanceof HTMLInputElement)) return;
-    if (!this.getOfferByKey(input.value)) return;
+    if (!(input instanceof HTMLInputElement) || !input.checked) return;
+    if (input.value && !this.getOfferByKey(input.value)) return;
 
     this.#shopperChose = true;
-    this.#selectedKey = input.checked ? input.value : '';
+    this.#selectedKey = input.value;
     this.syncSelection();
   }
 

@@ -2,11 +2,12 @@ import { Component } from '@theme/component';
 import { StandardEvents } from '@shopify/events';
 
 /**
- * Shows the selected variant's title (for example the finish) under the product title and
+ * Shows the selected option values (after the product subtitle) under the product title and
  * keeps it in sync when the shopper changes options. Mirrors product-sku.js.
  *
  * @typedef {object} VariantTitleRefs
  * @property {HTMLElement} title - The element holding the variant title text.
+ * @property {HTMLElement} [separator] - Divider after the product subtitle, when one is rendered.
  *
  * @extends {Component<VariantTitleRefs>}
  */
@@ -51,13 +52,16 @@ class VariantTitleComponent extends Component {
 
         if (!detail.resource) return;
 
-        // With a Color option, show just its value (the finish); otherwise the full variant title.
-        const { optionIndex } = this.dataset;
-        const optionValue = optionIndex ? detail.resource.options?.[Number(optionIndex)] : undefined;
-        const fullTitle = detail.resource.title && detail.resource.title !== 'Default Title' ? detail.resource.title : '';
-        const title = optionValue || fullTitle;
+        const { separator } = this.refs;
+        const isDefaultVariant = !detail.resource.title || detail.resource.title === 'Default Title';
+
+        // Every selected option value in option order, e.g. "Gold | 7" (matches the Liquid render).
+        const title = isDefaultVariant ? '' : (detail.resource.options ?? []).filter(Boolean).join(' | ');
+
         this.refs.title.textContent = title;
-        this.style.display = title ? 'block' : 'none';
+        // The subtitle stays visible; its separator only shows when option values follow it.
+        if (separator) separator.hidden = !title;
+        this.style.display = title || separator ? 'block' : 'none';
       })
       .catch((error) => {
         if (error?.name !== 'AbortError') console.warn('[variant-title] Event promise rejected:', error);
